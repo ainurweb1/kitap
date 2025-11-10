@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Оралхан Бөкей: «Қайдасың, Қасқа Құлыным?» Чатботы</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fb;
+        }
+        /* Custom styles for chat bubbles */
+        .user-bubble {
+            background-color: #059669; /* Emerald 600 */
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+        .ai-bubble {
+            background-color: #ffffff;
+            color: #1f2937; /* Gray 800 */
+            border: 1px solid #e5e7eb;
+            border-bottom-left-radius: 4px;
+            white-space: pre-wrap; /* Preserve formatting for AI responses */
+        }
+        .chat-container::-webkit-scrollbar {
+            width: 8px;
+        }
+        .chat-container::-webkit-scrollbar-thumb {
+            background-color: #d1d5db;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 sm:p-6 md:p-8">
+
+    <div id="chat-widget" class="w-full max-w-xl bg-white rounded-xl shadow-2xl flex flex-col h-[80vh] overflow-hidden">
+        
+        <!-- Header -->
+        <header class="p-4 bg-gray-50 border-b border-gray-200 flex items-center rounded-t-xl">
+            <!-- Логотипке кітап суретін (emoji) қойдық -->
+            <div class="h-10 w-10 bg-emerald-600 rounded-full flex items-center justify-center text-white text-xl font-bold mr-3">📚</div>
+            <div>
+                <h1 class="text-lg font-semibold text-gray-800">Алтынгүл ұстаз</h1>
+                <p class="text-sm text-gray-500">«Қайдасың, қасқа құлыным?» шығармасын талдау</p>
+            </div>
+        </header>
+
+        <!-- Chat Messages -->
+        <div id="messages" class="chat-container flex-grow overflow-y-auto p-4 space-y-4">
+            <!-- Initial Message - Формалды стильге ауыстырылды -->
+            <div class="flex justify-start">
+                <div class="max-w-xs sm:max-w-md ai-bubble p-3 rounded-xl rounded-tl-none shadow-md">
+                    Құрметті оқырман! Мен — Оралхан Бөкейдің «Қайдасың, қасқа құлыным?» шығармасы бойынша талдаушы, Алтынгүл ұстазбын. Шығармаға қатысты сұрақтарыңыз болса, қоюыңызға болады.
+                </div>
+            </div>
+        </div>
+
+        <!-- Input Area -->
+        <div class="p-4 border-t border-gray-200 bg-gray-50">
+            <div class="flex space-x-3">
+                <input type="text" id="user-input" placeholder="Сұрағыңызды жазыңыз..." 
+                       class="flex-grow p-3 border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500 transition duration-150"
+                       onkeydown="if(event.key === 'Enter') sendMessage()">
+                <button id="send-btn" onclick="sendMessage()"
+                        class="px-5 py-3 bg-emerald-600 text-white font-medium rounded-lg shadow-md hover:bg-emerald-700 transition duration-150 disabled:bg-gray-400">
+                    Жіберу
+                </button>
+            </div>
+            <p id="loading-status" class="text-sm text-gray-500 mt-2 hidden">Жауап дайындалуда...</p>
+        </div>
+
+    </div>
+
+    <script>
+        // API Configuration (Leave as empty string, Canvas handles injection)
+        const apiKey = ""; 
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+        // UI elements
+        const messagesDiv = document.getElementById('messages');
+        const userInput = document.getElementById('user-input');
+        const sendBtn = document.getElementById('send-btn');
+        const loadingStatus = document.getElementById('loading-status');
+
+        // Initial system instruction that defines the chatbot's persona and knowledge base
+        // Сарқындының өсиеті тақырыптарына баса назар аударыңыз. Оқырманмен қарым-қатынаста "оқырман" немесе "шәкірт" сөздерін қолданыңыз және ресми, әдеби стильді сақтаңыз.
+        const systemPrompt = `Сіз - Оралхан Бөкейдің «Қайдасың, қасқа құлыным?» шығармасын талдаушы, білікті ұстаз Алтынгүлсіз. Сіздің міндетіңіз – оқырмандардың (немесе шәкірттердің) шығарма бойынша қойған сұрақтарына жан-жақты, талдауға негізделген және шығарманың символизмін ескере отырып, қазақ тілінде жауап беру. Әсіресе, қара қасқа құлын, Таңатар тасы, Мұз тауы және Сарқындының өсиеті тақырыптарына баса назар аударыңыз. Оқырманмен қарым-қатынаста "оқырман" немесе "шәкірт" сөздерін қолданыңыз және ресми, әдеби стильді сақтаңыз.`;
+        
+        // Chat history for context
+        let chatHistory = [];
+
+        /**
+         * Adds a message bubble to the chat interface.
+         * @param {string} text - The message content.
+         * @param {string} sender - 'user' or 'ai'.
+         */
+        function addMessage(text, sender) {
+            const messageWrapper = document.createElement('div');
+            messageWrapper.classList.add('flex', sender === 'user' ? 'justify-end' : 'justify-start');
+
+            const messageBubble = document.createElement('div');
+            messageBubble.textContent = text;
+            messageBubble.classList.add('p-3', 'rounded-xl', 'shadow-md', 'max-w-xs', 'sm:max-w-md');
+            
+            if (sender === 'user') {
+                messageBubble.classList.add('user-bubble', 'rounded-br-none');
+            } else {
+                messageBubble.classList.add('ai-bubble', 'rounded-tl-none');
+            }
+
+            messageWrapper.appendChild(messageBubble);
+            messagesDiv.appendChild(messageWrapper);
+
+            // Scroll to the bottom
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        /**
+         * The core function to handle sending a message and calling the API.
+         */
+        async function sendMessage() {
+            const userText = userInput.value.trim();
+            if (userText === '') return;
+
+            // 1. Display user message and clear input
+            addMessage(userText, 'user');
+            userInput.value = '';
+
+            // 2. Add user message to history
+            chatHistory.push({ role: "user", parts: [{ text: userText }] });
+
+            // 3. Disable input and show loading
+            userInput.disabled = true;
+            sendBtn.disabled = true;
+            loadingStatus.classList.remove('hidden');
+
+            try {
+                // 4. Construct payload
+                const payload = {
+                    contents: chatHistory,
+                    systemInstruction: {
+                        parts: [{ text: systemPrompt }]
+                    },
+                };
+
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+                const aiText = result.candidates?.[0]?.content?.parts?.[0]?.text || 'Кешіріңіз, жауап ала алмадым.';
+
+                // 5. Display AI response and update history
+                addMessage(aiText, 'ai');
+                chatHistory.push({ role: "model", parts: [{ text: aiText }] });
+
+            } catch (error) {
+                console.error('Gemini API қоңырауындағы қате:', error);
+                addMessage('Кешіріңіз, қате пайда болды. Қайталап көріңіз.', 'ai');
+                // Remove the last user message from history if the request failed completely
+                chatHistory.pop(); 
+            } finally {
+                // 6. Re-enable input and hide loading
+                userInput.disabled = false;
+                sendBtn.disabled = false;
+                loadingStatus.classList.add('hidden');
+                userInput.focus();
+            }
+        }
+
+        /**
+         * Implements exponential backoff for API calls.
+         */
+        async function fetchWithRetry(url, options, maxRetries = 5) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.ok) {
+                        return response;
+                    } else if (response.status === 429 || response.status >= 500) {
+                        // Rate limit or server error - retry
+                        const delay = Math.pow(2, i) * 1000 + Math.random() * 1000;
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        continue;
+                    } else {
+                        // Other HTTP error - don't retry
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                } catch (error) {
+                    if (i === maxRetries - 1) throw error;
+                    // Network error - retry
+                    const delay = Math.pow(2, i) * 1000 + Math.random() * 1000;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+            throw new Error("API call failed after multiple retries.");
+        }
+
+        // Initialize by focusing on the input field
+        window.onload = () => {
+            userInput.focus();
+        };
+    </script>
+</body>
+</html>
